@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...but the template must ship, so contributors know what to set.
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +41,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Registry database, uploads, signing key
+data/
+protected-demo.png
+
+# macOS AppleDouble artifacts (this volume is not APFS)
+._*
+.DS_Store

@@ -1,26 +1,393 @@
 @import "tailwindcss";
 
+/*
+  AI Passport — visual system.
+
+  The subject is a travel document, so the design borrows from that world
+  rather than from dashboards: passport navy, security-print guilloche, warm
+  document paper, and rubber stamps for verdicts. The machine-readable zone is
+  the signature element — it is what a passport looks like to a machine, which
+  is exactly what this protocol is.
+*/
+
+@theme {
+  /* Ground — the inside cover of a passport. */
+  --color-ink-900: #0b1120;
+  --color-ink-800: #101a2e;
+  --color-ink-700: #16233c;
+  --color-ink-600: #1e2f4d;
+  --color-ink-500: #2b405f;
+
+  /* Document paper. */
+  --color-paper: #ece4d3;
+  --color-paper-dim: #d8cfbc;
+  --color-paper-deep: #bcb19a;
+
+  /* Foil, used sparingly — rules, seals, small marks. */
+  --color-foil: #c8a86a;
+  --color-foil-dim: #8d7645;
+
+  /* Stamp inks. These carry the three verdicts and nothing else. */
+  --color-stamp-allow: #2f7d5b;
+  --color-stamp-deny: #b23a34;
+  --color-stamp-hold: #bf8636;
+
+  /* Text on the navy ground. */
+  --color-fg: #e8eefb;
+  --color-fg-dim: #a3b2cd;
+  --color-fg-faint: #6d80a1;
+
+  --font-display: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-mono: var(--font-mono-data), ui-monospace, "SF Mono", monospace;
+
+  --radius-doc: 3px;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-ink-900);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  /*
+    Security-print guilloche. Two offset radial grids at very low opacity —
+    present enough to read as engraved paper, quiet enough to ignore.
+  */
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(200, 168, 106, 0.05) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, rgba(120, 160, 220, 0.045) 1px, transparent 1px);
+  background-size: 26px 26px, 38px 38px;
+  background-position: 0 0, 13px 19px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Type roles                                                          */
+/* ------------------------------------------------------------------ */
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-fg-faint);
+}
+
+.doc-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+
+.field-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* Surfaces                                                            */
+/* ------------------------------------------------------------------ */
+
+.panel {
+  background-color: color-mix(in srgb, var(--color-ink-800) 92%, transparent);
+  border: 1px solid var(--color-ink-600);
+  border-radius: var(--radius-doc);
+}
+
+/* A passport page: warm stock, engraved border, faint security tint. */
+.document {
+  background-color: var(--color-paper);
+  color: var(--color-ink-900);
+  border-radius: var(--radius-doc);
+  box-shadow:
+    inset 0 0 0 1px var(--color-paper-deep),
+    inset 0 0 0 5px var(--color-paper),
+    inset 0 0 0 6px var(--color-paper-dim),
+    0 18px 40px -22px rgba(0, 0, 0, 0.9);
+  background-image:
+    repeating-linear-gradient(
+      115deg,
+      transparent 0 7px,
+      rgba(140, 118, 69, 0.07) 7px 8px
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Machine-readable zone — the signature element                       */
+/* ------------------------------------------------------------------ */
+
+.mrz {
+  font-family: var(--font-mono);
+  font-size: clamp(0.62rem, 1.55vw, 0.95rem);
+  letter-spacing: 0.06em;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--color-ink-900);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.045) 0 1px,
+    transparent 1px 3px
+  );
+  scrollbar-width: thin;
+}
+
+.mrz-dark {
+  color: var(--color-fg);
+  background: none;
+}
+
+/* The MRZ resolving as the decoder recovers it, character group by group. */
+@keyframes mrz-resolve {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.mrz-line {
+  animation: mrz-resolve 320ms ease-out both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Verdict stamp                                                       */
+/* ------------------------------------------------------------------ */
+
+.stamp {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.75rem 1.6rem;
+  border: 3px solid currentColor;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  /* Ink never sits perfectly square on the page. */
+  transform: rotate(-4deg);
+  /*
+    Uneven ink coverage, done with a mask rather than an image. Kept shallow —
+    a stamp that reads as worn is good, a stamp whose second line cannot be
+    read is a legibility bug wearing a costume.
+  */
+  mask-image: radial-gradient(
+    ellipse 130% 150% at 32% 24%,
+    black 62%,
+    rgba(0, 0, 0, 0.92) 84%,
+    rgba(0, 0, 0, 0.82) 100%
+  );
+}
+
+.stamp::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.75;
+}
+
+.stamp-allow {
+  color: var(--color-stamp-allow);
+}
+.stamp-deny {
+  color: var(--color-stamp-deny);
+}
+.stamp-hold {
+  color: var(--color-stamp-hold);
+}
+
+@keyframes stamp-down {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(2.1);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-3deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1);
+  }
+}
+
+.stamp-strike {
+  animation: stamp-down 340ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scan                                                                */
+/* ------------------------------------------------------------------ */
+
+@keyframes scan-sweep {
+  0% {
+    transform: translateY(-12%);
+  }
+  100% {
+    transform: translateY(112%);
+  }
+}
+
+.scan-bar {
+  animation: scan-sweep 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes trace-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.trace-step {
+  animation: trace-in 260ms ease-out both;
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.pulse-soft {
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: var(--radius-doc);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 90ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: var(--color-foil);
+  color: var(--color-ink-900);
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: #d9bd83;
+}
+
+.btn-ghost {
+  border-color: var(--color-ink-500);
+  color: var(--color-fg-dim);
+  background: transparent;
+}
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--color-foil-dim);
+  color: var(--color-fg);
+}
+
+.btn-allow {
+  background-color: var(--color-stamp-allow);
+  color: #f2fbf6;
+}
+.btn-allow:hover:not(:disabled) {
+  background-color: #35906a;
+}
+
+.btn-deny {
+  background-color: transparent;
+  border-color: var(--color-stamp-deny);
+  color: #e08a85;
+}
+.btn-deny:hover:not(:disabled) {
+  background-color: rgba(178, 58, 52, 0.16);
+  color: #f0b3af;
+}
+
+.input {
+  width: 100%;
+  background-color: var(--color-ink-900);
+  border: 1px solid var(--color-ink-600);
+  border-radius: var(--radius-doc);
+  padding: 0.7rem 0.85rem;
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+}
+
+.input:focus {
+  outline: 2px solid var(--color-foil-dim);
+  outline-offset: 1px;
+  border-color: var(--color-foil-dim);
+}
+
+/* Keyboard users get the same affordance everywhere. */
+:where(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-foil);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Horizontal rule as an engraved line, not a border. */
+.rule-foil {
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--color-foil-dim) 12%,
+    var(--color-foil-dim) 88%,
+    transparent
+  );
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

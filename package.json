@@ -1,26 +1,49 @@
 {
-  "name": "ai-passport-scaffold",
+  "name": "ai-passport",
   "version": "0.1.0",
   "private": true,
+  "description": "A portable, machine-readable consent layer for images of people.",
+  "author": "Chris Joseph Saji <https://github.com/cjosephsaji>",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cjosephsaji/ai-passport.git"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed": "tsx scripts/seed.ts",
+    "reset": "rm -rf data protected-demo.png .next",
+    "test": "npm run test:watermark && npm run test:core",
+    "test:watermark": "tsx scripts/test-watermark.ts",
+    "test:core": "tsx scripts/test-core.ts",
+    "test:face": "tsx scripts/test-face.ts",
+    "test:e2e": "tsx scripts/test-e2e.ts",
+    "test:ui": "tsx scripts/test-ui.ts",
+    "build:cascade": "python3 scripts/build-cascade.py scripts/haarcascade_frontalface_alt.xml src/lib/face/cascade.json"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.116.0",
     "next": "16.3.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^24.13.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
+    "puppeteer-core": "^25.6.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.12",
     "typescript": "^5"
   }
 }
