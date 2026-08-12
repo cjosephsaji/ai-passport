@@ -27,6 +27,7 @@ export default function CreatorPage() {
   const [receipts, setReceipts] = useState<ReceiptView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -74,6 +75,24 @@ export default function CreatorPage() {
         body: JSON.stringify({ decision, durationSeconds }),
       });
       await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deletePassport = async (passportId: string) => {
+    setBusy(passportId);
+    try {
+      const res = await fetch(`/api/passports/${passportId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setError(data.error || "Could not delete this passport.");
+        return;
+      }
+      setError(null);
+      await load();
+    } catch {
+      setError("Could not reach the registry.");
     } finally {
       setBusy(null);
     }
@@ -131,6 +150,11 @@ export default function CreatorPage() {
         <div className="space-y-8">
           <section>
             <SectionHeading title="Passports issued" count={passports.length} />
+            {error && (
+              <p className="mb-3 border-l-2 border-stamp-deny pl-3 text-[0.82rem] text-stamp-deny">
+                {error}
+              </p>
+            )}
             {passports.length === 0 ? (
               <EmptyState
                 loaded={loaded}
@@ -150,6 +174,7 @@ export default function CreatorPage() {
                     busy={busy}
                     onRevoke={revoke}
                     onPolicySaved={load}
+                    onDelete={deletePassport}
                   />
                 ))}
               </div>
@@ -232,18 +257,31 @@ function PassportBlock({
   busy,
   onRevoke,
   onPolicySaved,
+  onDelete,
 }: {
   passport: OwnedPassport;
   busy: string | null;
   onRevoke: (permitId: string) => void;
   onPolicySaved: () => void;
+  onDelete: (passportId: string) => void;
 }) {
   const active = passport.permits.filter((p) => p.status === "active");
   const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   return (
     <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-      {editing ? (
+      {confirmingDelete ? (
+        <DeleteConfirmation
+          passport={passport}
+          busy={busy === passport.passport_id}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            onDelete(passport.passport_id);
+          }}
+        />
+      ) : editing ? (
         <PolicyRevision
           passport={passport}
           onDone={() => {
@@ -261,13 +299,20 @@ function PassportBlock({
           createdAt={passport.created_at}
           signatureValid={passport.signature_valid}
           footer={
-            <span className="flex gap-2">
+            <span className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setEditing(true)}
                 className="rounded-[2px] border border-ink-900/40 px-2 py-1 font-mono text-[0.62rem] font-bold text-ink-900 transition-colors hover:border-ink-900/70"
               >
                 Change rules
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="rounded-[2px] border border-stamp-deny/50 px-2 py-1 font-mono text-[0.62rem] font-bold text-stamp-deny transition-colors hover:border-stamp-deny hover:bg-stamp-deny/10"
+              >
+                Delete
               </button>
               {passport.asset && (
                 <a
@@ -337,6 +382,68 @@ function PassportBlock({
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Confirm erasure.
+ *
+ * Irreversible and worth slowing down for, but the copy matters more than the
+ * friction: people assume deleting the record unprotects the image, and the
+ * opposite is true. An unresolvable locator fails closed.
+ */
+function DeleteConfirmation({
+  passport,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  passport: OwnedPassport;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const active = passport.permits.filter((p) => p.status === "active").length;
+
+  return (
+    <div className="panel border-stamp-deny/60 p-4">
+      <p className="field-label text-stamp-deny">Delete consent document</p>
+      <p className="doc-title mt-1 text-[1.15rem] text-fg">
+        {passport.passport_id}
+      </p>
+
+      <p className="mt-3 text-[0.85rem] leading-relaxed text-fg-dim">
+        This erases the record permanently. It cannot be undone.
+      </p>
+
+      <ul className="mt-3 space-y-0.5 font-mono text-[0.66rem] text-fg-faint">
+        <li>&minus; {passport.policy_version} policy version(s), and the signatures</li>
+        <li>&minus; the protected image and its preview, from disk</li>
+        <li>&minus; {passport.permits.length} permit(s){active > 0 ? `, ${active} still active` : ""}</li>
+        <li>&minus; every request and every receipt for this passport</li>
+      </ul>
+
+      <p className="mt-3 border-l-2 border-foil-dim pl-3 text-[0.78rem] leading-relaxed text-fg-dim">
+        Copies of the photograph already in circulation keep the locator in their
+        pixels. What changes is that it no longer resolves &mdash; and a
+        conforming tool treats a locator it cannot look up as a refusal. Deleting
+        makes the position stricter, not looser.
+      </p>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          Keep it
+        </button>
+        <button
+          type="button"
+          className="btn btn-deny"
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {busy ? "Erasing…" : "Delete permanently"}
+        </button>
+      </div>
     </div>
   );
 }

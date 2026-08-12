@@ -11,7 +11,7 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -758,6 +758,106 @@ export function listPermitsForPassport(
     .prepare("SELECT * FROM permits WHERE passport_id = ? ORDER BY issued_at DESC")
     .all(passportId) as unknown as RawPermit[];
   return rows.map(hydratePermit);
+}
+
+export interface DeletionSummary {
+  passport_id: string;
+  policy_versions: number;
+  assets: number;
+  entities: number;
+  requests: number;
+  permits: number;
+  receipts: number;
+  files_removed: string[];
+}
+
+/**
+ * Erase a passport and everything the registry holds about it.
+ *
+ * A consent system that will not let you withdraw is not a consent system, and
+ * withdrawal has to mean the record goes, not that a flag is set. So this is a
+ * real delete: policy versions, assets, entities, requests, permits, receipts,
+ * and the image files on disk.
+ *
+ * What it does *not* do is make the distributed copies unprotected. The locator
+ * is still in those pixels; the registry simply no longer resolves it. A
+ * conforming tool that reads an id it cannot look up refuses to proceed, which
+ * is the fail-closed path. Deleting is therefore the most restrictive thing a
+ * rights holder can do, not the least.
+ *
+ * Returns null when the passport does not exist, so the caller can 404 rather
+ * than report a success that did nothing.
+ */
+export function deletePassport(passportId: string): DeletionSummary | null {
+  const d = db();
+  const existing = d
+    .prepare("SELECT id FROM passports WHERE id = ?")
+    .get(passportId);
+  if (!existing) return null;
+
+  const assets = d
+    .prepare("SELECT id FROM assets WHERE passport_id = ?")
+    .all(passportId) as unknown as Array<{ id: string }>;
+
+  const count = (sql: string) =>
+    (
+      d.prepare(sql).get(passportId) as unknown as { n: number } | undefined
+    )?.n ?? 0;
+
+  const summary: DeletionSummary = {
+    passport_id: passportId,
+    policy_versions: count(
+      "SELECT COUNT(*) AS n FROM passport_policies WHERE passport_id = ?",
+    ),
+    assets: assets.length,
+    entities: count(
+      "SELECT COUNT(*) AS n FROM protected_entities WHERE passport_id = ?",
+    ),
+    requests: count(
+      "SELECT COUNT(*) AS n FROM permission_requests WHERE passport_id = ?",
+    ),
+    permits: count("SELECT COUNT(*) AS n FROM permits WHERE passport_id = ?"),
+    receipts: count("SELECT COUNT(*) AS n FROM receipts WHERE passport_id = ?"),
+    files_removed: [],
+  };
+
+  // Children before parents: foreign keys are enforced on this connection.
+  d.exec("BEGIN");
+  try {
+    d.prepare("DELETE FROM permits WHERE passport_id = ?").run(passportId);
+    d.prepare("DELETE FROM permission_requests WHERE passport_id = ?").run(
+      passportId,
+    );
+    d.prepare("DELETE FROM protected_entities WHERE passport_id = ?").run(
+      passportId,
+    );
+    d.prepare("DELETE FROM assets WHERE passport_id = ?").run(passportId);
+    d.prepare("DELETE FROM passport_policies WHERE passport_id = ?").run(
+      passportId,
+    );
+    d.prepare("DELETE FROM receipts WHERE passport_id = ?").run(passportId);
+    d.prepare("DELETE FROM passports WHERE id = ?").run(passportId);
+    d.exec("COMMIT");
+  } catch (err) {
+    d.exec("ROLLBACK");
+    throw err;
+  }
+
+  // Only once the rows are gone: an orphaned row pointing at a missing file is
+  // worse than a file with no row.
+  for (const asset of assets) {
+    for (const name of [`${asset.id}.png`, `${asset.id}.preview.jpg`]) {
+      const file = path.join(UPLOAD_DIR, path.basename(name));
+      try {
+        rmSync(file, { force: true });
+        summary.files_removed.push(name);
+      } catch {
+        // Already gone, or never written. Nothing to recover from.
+      }
+    }
+  }
+
+  return summary;
 }
 
 export function revokePermit(permitId: string): boolean {
